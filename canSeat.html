@@ -1,0 +1,684 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seat the guests</title>
+<meta name="description" content="Seat every guest at one of two tables. Watch the host place each guest, and see exactly where an impossible seating plan breaks.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --font: "Cairo", "Segoe UI", system-ui, sans-serif;
+
+  --sky: #d9ebf4;
+  --ink: #18222f;
+  --muted: #4d5d6d;
+  --line: #b4c8d6;
+  --floor: #bcd3e0;
+
+  --tile: #ffffff;
+  --tile-edge: #a9bccb;
+
+  --t0: #3b6df0;
+  --t0-edge: #2447b0;
+  --t0-ink: #ffffff;
+  --t1: #f2a03d;
+  --t1-edge: #b86f12;
+  --t1-ink: #2b1a05;
+
+  --ok: #1f9d63;
+  --bad: #d9486b;
+  --bad-edge: #a02f4c;
+  --need: #3b6df0;
+
+  --wood: #a56b3a;
+  --wood-top: #cf9a60;
+
+  --focus: #2f6fe4;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sky: #111925;
+    --ink: #e9eef5;
+    --muted: #a3b3c4;
+    --line: #2a394e;
+    --floor: #1b2a3d;
+
+    --tile: #26354a;
+    --tile-edge: #0d141e;
+
+    --t0: #5b8aff;
+    --t0-edge: #1c3a8f;
+    --t0-ink: #0b1430;
+    --t1: #f5b25c;
+    --t1-edge: #8a5410;
+
+    --ok: #2bc07b;
+    --bad: #ff6f8f;
+    --bad-edge: #a03450;
+    --need: #7aa7ff;
+
+    --wood: #7b4d28;
+    --wood-top: #a2703f;
+
+    --focus: #7aa7ff;
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--sky); color: var(--ink); font: 400 1rem/1.55 var(--font); }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+.wrap { max-width: 900px; margin: 0 auto; padding: 0 16px 80px; }
+
+/* ---------- Header ---------- */
+.top { padding: 40px 0 22px; }
+h1 { margin: 0; font-weight: 800; font-size: clamp(2.5rem, 9vw, 4.8rem); line-height: 1; letter-spacing: -0.035em; }
+.lede { max-width: 58ch; margin: 16px 0 0; color: var(--muted); font-size: 1.125rem; }
+
+section { margin-top: 28px; }
+
+/* ---------- Inputs ---------- */
+.fields { display: grid; gap: 14px; }
+@media (min-width: 640px) { .fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.field { display: grid; gap: 6px; }
+.field label { font-weight: 600; }
+.field input {
+  width: 100%; height: 54px; padding: 0 16px;
+  border: 2px solid var(--line); border-radius: 14px; background: var(--tile);
+  font-size: 1.15rem; font-weight: 500;
+}
+.field input:hover { border-color: var(--muted); }
+.hint { margin: 0; color: var(--muted); font-size: 0.92rem; }
+#msg { min-height: 1.5em; margin: 8px 0 0; color: var(--bad); font-weight: 500; }
+#note { margin: 0; color: var(--muted); font-size: 0.95rem; }
+.presets { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.presets span { margin-right: 4px; color: var(--muted); }
+.chip { min-height: 40px; padding: 7px 16px; border: 2px solid var(--line); border-radius: 999px; background: transparent; font-weight: 600; cursor: pointer; }
+.chip:hover { border-color: var(--ink); }
+.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--sky); }
+
+/* ---------- Stage ---------- */
+.scene { position: relative; isolation: isolate; }
+.links { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 1; transition: opacity 0.25s; }
+.links path { fill: none; stroke-linecap: round; }
+.links .idle { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 2 7; opacity: 0.7; }
+.links .ok { stroke: var(--ok); stroke-width: 3.5; }
+.links .active { stroke: var(--need); stroke-width: 4.5; }
+.links .snap { stroke: var(--bad); stroke-width: 4.5; }
+.links .cross { fill: var(--bad); stroke: none; }
+.links .crossmark { stroke: #fff; stroke-width: 3; }
+.links .pop { transform-box: fill-box; transform-origin: center; animation: pop 0.4s ease-out; }
+@keyframes pop { 0% { transform: scale(0.2); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+
+.lane-label { margin: 0 0 8px; color: var(--muted); font-size: 0.95rem; }
+.wait { display: flex; flex-wrap: wrap; gap: 10px 8px; min-height: 52px; }
+.wait .empty { align-self: center; color: var(--muted); }
+
+.guest {
+  position: relative; z-index: 2; display: inline-flex; align-items: center; justify-content: center;
+  max-width: 100%; min-height: 40px; padding: 6px 14px; border-radius: 12px;
+  background: var(--tile); color: var(--ink);
+  font-size: var(--gs, 1rem); font-weight: 700; line-height: 1.1; white-space: nowrap;
+  box-shadow: 0 4px 0 var(--tile-edge);
+}
+.guest.at0 { background: var(--t0); color: var(--t0-ink); box-shadow: 0 4px 0 var(--t0-edge); }
+.guest.at1 { background: var(--t1); color: var(--t1-ink); box-shadow: 0 4px 0 var(--t1-edge); }
+.guest.now { outline: 3px solid var(--ink); outline-offset: 2px; }
+.guest.bad { background: var(--bad); color: #fff; box-shadow: 0 4px 0 var(--bad-edge); outline: 3px solid var(--bad); outline-offset: 2px; animation: shake 0.45s ease-in-out; }
+@keyframes shake { 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+
+.room { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr) clamp(64px, 19%, 160px) minmax(0, 1fr); align-items: end; gap: 6px; margin-top: 28px; padding-bottom: 6px; }
+.table { text-align: center; }
+.tbox { position: relative; width: 100%; max-width: 300px; margin: 0 auto; }
+.tbox svg { display: block; width: 100%; height: auto; }
+.seated {
+  position: absolute; left: 13%; right: 13%; top: 13%; height: 36%;
+  display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 5px 5px;
+  --gs: clamp(10px, 2.9cqw, 15px);
+}
+.seated .guest { min-height: 0; padding: 0.3em 0.7em 0.35em; border-radius: 0.7em; box-shadow: 0 3px 0 var(--tile-edge); }
+.seated .guest.at0 { box-shadow: 0 3px 0 var(--t0-edge); }
+.seated .guest.at1 { box-shadow: 0 3px 0 var(--t1-edge); }
+.seated .guest.bad { box-shadow: 0 3px 0 var(--bad-edge); }
+.tlabel { margin: 6px 0 0; font-weight: 700; }
+.tcount { margin: 0; color: var(--muted); font-size: 0.92rem; min-height: 1.4em; }
+
+.host { text-align: center; padding-bottom: 36px; }
+.host svg { display: block; width: 100%; max-width: 140px; height: auto; margin: 0 auto; fill: var(--ink); transition: transform 0.35s; }
+.host.left svg { transform: scaleX(-1); }
+
+.floor { height: 10px; border-radius: 50%; background: var(--floor); margin-top: -2px; }
+
+.status { min-height: 3.3em; margin: 18px 0 0; font-size: 1.2rem; font-weight: 500; }
+.status.fail { color: var(--bad); font-weight: 600; }
+
+.transport { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.icon { display: grid; place-items: center; width: 46px; height: 46px; border: 2px solid var(--line); border-radius: 50%; background: transparent; cursor: pointer; }
+.icon:hover:not(:disabled) { border-color: var(--ink); }
+.icon:disabled { opacity: 0.35; cursor: not-allowed; }
+.play { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 22px 0 16px; border: 0; border-radius: 999px; background: var(--ink); color: var(--sky); font-weight: 700; cursor: pointer; }
+.transport svg { width: 20px; height: 20px; fill: currentColor; }
+#scrub { flex: 1 1 140px; min-width: 120px; height: 46px; accent-color: var(--ink); }
+
+.call { margin: 18px 0 0; word-break: break-word; }
+.call code { padding: 2px 8px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 8%, transparent); font: 0.92em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+/* ---------- Algorithm ---------- */
+.algo p { max-width: 64ch; color: var(--muted); }
+.algo summary { cursor: pointer; font-weight: 600; }
+.algo pre { margin: 12px 0 0; padding: 14px 16px; overflow-x: auto; border-radius: 12px; background: color-mix(in srgb, var(--ink) 7%, transparent); font: 0.85rem/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Seat the guests</h1>
+    <h3>Cassidoo Newsletter Mon, 23 Nov 2026</h3>
+    <p class="lede">There are two tables. Some pairs of guests cannot sit together, so each pair has to end up at different tables. Type your guests and pairs, then watch the host seat everyone one by one.</p>
+  </header>
+
+  <main>
+    <section class="inputs" aria-label="Your guests">
+      <div class="fields">
+        <div class="field">
+          <label for="guests">Guests, separated by commas</label>
+          <input id="guests" type="text" autocomplete="off" autocapitalize="words" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="pairs">Pairs who cannot sit together</label>
+          <input id="pairs" type="text" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Ang-Ben, Ben-Cam">
+        </div>
+      </div>
+      <p class="hint">Write a pair as Ang-Ben. If a name has a hyphen, write the pair as Anne-Marie / Ben.</p>
+      <p id="msg" role="status"></p>
+      <p id="note"></p>
+      <div class="presets" id="presets" role="group" aria-label="Examples"><span>Try</span></div>
+    </section>
+
+    <section class="stage" aria-labelledby="stage-title">
+      <h2 id="stage-title" class="sr-only">The seating plan</h2>
+      <div class="scene" id="scene">
+        <svg class="links" id="links" aria-hidden="true"></svg>
+        <p class="lane-label">Waiting for a seat</p>
+        <div class="wait" id="wait"></div>
+
+        <div class="room" id="room">
+          <div class="table">
+            <div class="tbox">
+              <svg viewBox="0 0 512 512" aria-hidden="true">
+                <path fill="var(--wood)" d="M512 160L256 32L0 160V208L16 216V376C16 389.255 26.7452 400 40 400H56C69.2548 400 80 389.255 80 376V248L224 320V472C224 485.255 234.745 496 248 496H264C277.255 496 288 485.255 288 472V320L432 248V376C432 389.255 442.745 400 456 400H472C485.255 400 496 389.255 496 376V216L512 208V160Z"/>
+                <path fill="var(--wood-top)" d="M256 46L488 160L256 274L24 160Z"/>
+              </svg>
+              <div class="seated" id="seat0"></div>
+            </div>
+            <p class="tlabel">Table 1</p>
+            <p class="tcount" id="count0"></p>
+          </div>
+
+          <div class="host" id="host" aria-hidden="true">
+            <svg viewBox="0 0 256 256"><circle cx="114.2" cy="22.9" r="21"/><path d="M208.6,51.9c-3.6-3.6-9.4-3.6-13,0l-23.2,23.2c0,0-18-18.1-18.2-18.2c-5.1-5.1-11.9-7.7-18.6-7.7h-21.5h0H87.9c-14.5,0-26.3,11.8-26.3,26.3v64.4c0,5.1,4.1,9.2,9.2,9.2s9.2-4.1,9.2-9.2V80.7c0-1.5,1.2-2.6,2.6-2.6c1.5,0,2.6,1.2,2.6,2.6v21v44.7V241c0,7.3,5.9,13.1,13.1,13.1s13.1-5.9,13.1-13.1v-92c0-1.5,1.2-2.6,2.6-2.6c1.5,0,2.6,1.2,2.6,2.6v92c0,7.3,5.9,13.1,13.1,13.1c7.3,0,13.1-5.9,13.1-13.1v-94.6h0V78.1c0-1.4,1.2-2.6,2.6-2.6c0.7,0,1.4,0.3,1.9,0.8l18.3,18.4c3.6,3.6,9.4,3.6,13,0l29.7-29.7C212.2,61.3,212.2,55.5,208.6,51.9z"/></svg>
+          </div>
+
+          <div class="table">
+            <div class="tbox">
+              <svg viewBox="0 0 512 512" aria-hidden="true">
+                <path fill="var(--wood)" d="M512 160L256 32L0 160V208L16 216V376C16 389.255 26.7452 400 40 400H56C69.2548 400 80 389.255 80 376V248L224 320V472C224 485.255 234.745 496 248 496H264C277.255 496 288 485.255 288 472V320L432 248V376C432 389.255 442.745 400 456 400H472C485.255 400 496 389.255 496 376V216L512 208V160Z"/>
+                <path fill="var(--wood-top)" d="M256 46L488 160L256 274L24 160Z"/>
+              </svg>
+              <div class="seated" id="seat1"></div>
+            </div>
+            <p class="tlabel">Table 2</p>
+            <p class="tcount" id="count1"></p>
+          </div>
+        </div>
+        <div class="floor" aria-hidden="true"></div>
+      </div>
+
+      <p class="status" id="status" aria-live="polite"></p>
+      <div class="transport">
+        <button type="button" class="icon" id="btn-first" aria-label="Back to the start"><svg viewBox="0 0 24 24"><path d="M5 5h2.5v14H5zM19 5.5v13L9.5 12z"/></svg></button>
+        <button type="button" class="icon" id="btn-prev" aria-label="Previous step"><svg viewBox="0 0 24 24"><path d="M17 5l-10 7 10 7z"/></svg></button>
+        <button type="button" class="play" id="btn-play"><svg viewBox="0 0 24 24" id="play-icon"></svg><span id="play-label">Play</span></button>
+        <button type="button" class="icon" id="btn-next" aria-label="Next step"><svg viewBox="0 0 24 24"><path d="M7 5l10 7-10 7z"/></svg></button>
+        <input type="range" id="scrub" min="0" max="1" value="0" aria-label="Position in the seating">
+      </div>
+      <p class="call" id="call"></p>
+    </section>
+
+    <details class="algo">
+      <summary>How it works</summary>
+      <p>Give each guest table 0 or table 1. Start with a guest who has no table and put them at table 0. Everyone who cannot sit with them goes to the other table, and everyone who cannot sit with those guests goes back to the first, and so on. If you ever reach a guest whose partner already sits at the table they need, no plan works. A loop of conflicts with an odd number of guests always fails this way.</p>
+      <pre><code id="src"></code></pre>
+    </details>
+  </main>
+  <noscript><p>This demo needs JavaScript. The implementations are in the repo files.</p></noscript>
+</div>
+
+<script>
+/* ============================================================
+   The solution (identical to canSeat.js in this repo)
+   ============================================================ */
+function canSeat(guests, conflicts) {
+  const known = new Set(guests);
+  const enemies = new Map();
+
+  for (const guest of known) {
+    enemies.set(guest, []);
+  }
+
+  for (const [a, b] of conflicts) {
+    if (!known.has(a) || !known.has(b)) {
+      continue;
+    }
+    if (a === b) {
+      return false;
+    }
+    enemies.get(a).push(b);
+    enemies.get(b).push(a);
+  }
+
+  const table = new Map();
+
+  for (const start of known) {
+    if (table.has(start)) {
+      continue;
+    }
+
+    table.set(start, 0);
+    const queue = [start];
+
+    for (let head = 0; head < queue.length; head++) {
+      const guest = queue[head];
+      const other = 1 - table.get(guest);
+
+      for (const enemy of enemies.get(guest)) {
+        if (!table.has(enemy)) {
+          table.set(enemy, other);
+          queue.push(enemy);
+        } else if (table.get(enemy) !== other) {
+          return false;
+        }
+      }
+    }
+  }
+
+  return true;
+}
+</script>
+
+<script>
+/* ============================================================
+   Demo
+   ============================================================ */
+(() => {
+  'use strict';
+
+  const $ = (sel, el = document) => el.querySelector(sel);
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const NS = 'http://www.w3.org/2000/svg';
+  const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const MAX_GUESTS = 10, MAX_PAIRS = 20, MAX_NAME = 12;
+
+  const PRESETS = [
+    { label: 'Chain of three', guests: ['Ang', 'Ben', 'Cam'], pairs: [['Ang', 'Ben'], ['Ben', 'Cam']] },
+    { label: 'Triangle', guests: ['Ang', 'Ben', 'Cam'], pairs: [['Ang', 'Ben'], ['Ben', 'Cam'], ['Cam', 'Ang']] },
+    { label: 'No conflicts', guests: ['Ang', 'Ben', 'Cam'], pairs: [] },
+    { label: 'Circle of six', guests: ['Ana', 'Bo', 'Cy', 'Di', 'Ed', 'Flo'], pairs: [['Ana', 'Bo'], ['Bo', 'Cy'], ['Cy', 'Di'], ['Di', 'Ed'], ['Ed', 'Flo'], ['Flo', 'Ana']] },
+    { label: 'Circle of five', guests: ['Ana', 'Bo', 'Cy', 'Di', 'Ed'], pairs: [['Ana', 'Bo'], ['Bo', 'Cy'], ['Cy', 'Di'], ['Di', 'Ed'], ['Ed', 'Ana']] },
+  ];
+
+  const S = { guests: [], pairs: [], P: null, idx: 0, playing: false, timer: 0 };
+
+  /* ---------- Plan: every step as a frame ---------- */
+  function buildPlan(guests, pairs) {
+    const known = new Set(guests);
+    const enemies = new Map(guests.map((g) => [g, []]));
+    const valid = [], ignored = [];
+    const seenPair = new Set();
+    let selfGuest = null;
+
+    for (const [a, b] of pairs) {
+      if (!known.has(a) || !known.has(b)) { ignored.push([a, b]); continue; }
+      if (a === b) { if (selfGuest === null) selfGuest = a; continue; }
+      const key = [a, b].sort().join('\u0000');
+      if (seenPair.has(key)) continue;
+      seenPair.add(key);
+      valid.push([a, b]);
+      enemies.get(a).push(b);
+      enemies.get(b).push(a);
+    }
+
+    const frames = [{ kind: 'intro' }];
+    let verdict = true;
+
+    if (selfGuest !== null) {
+      frames.push({ kind: 'self', a: selfGuest });
+      verdict = false;
+    } else {
+      const table = new Map();
+      outer:
+      for (const start of known) {
+        if (table.has(start)) continue;
+        table.set(start, 0);
+        frames.push({ kind: 'seat', guest: start, table: 0, via: null, free: enemies.get(start).length === 0 });
+        const queue = [start];
+        for (let head = 0; head < queue.length; head++) {
+          const g = queue[head], other = 1 - table.get(g);
+          for (const e of enemies.get(g)) {
+            if (!table.has(e)) {
+              table.set(e, other);
+              queue.push(e);
+              frames.push({ kind: 'seat', guest: e, table: other, via: g });
+            } else if (table.get(e) !== other) {
+              frames.push({ kind: 'clash', a: g, b: e, table: table.get(g) });
+              verdict = false;
+              break outer;
+            }
+          }
+        }
+      }
+      if (verdict) frames.push({ kind: 'done' });
+    }
+    return { guests, valid, ignored, frames, verdict };
+  }
+
+  /* ---------- State for a frame ---------- */
+  function stateAt(idx) {
+    const seats = new Map(), order = [[], []];
+    let face = 1;
+    for (let i = 0; i <= idx; i++) {
+      const f = S.P.frames[i];
+      if (f.kind === 'seat') { seats.set(f.guest, f.table); order[f.table].push(f.guest); face = f.table === 0 ? 0 : 1; }
+    }
+    return { seats, order, face };
+  }
+
+  function statusText(f) {
+    const P = S.P, t = (n) => `table ${n + 1}`;
+    if (f.kind === 'intro') {
+      const n = P.guests.length, p = P.valid.length;
+      return `${n} ${n === 1 ? 'guest is' : 'guests are'} waiting. ${p === 0 ? 'Nobody' : p === 1 ? '1 pair' : p + ' pairs'} cannot sit together.`;
+    }
+    if (f.kind === 'seat') {
+      if (f.via === null) return f.free ? `${f.guest} has no conflicts, so ${t(f.table)} is fine.` : `${f.guest} is next in line and takes ${t(f.table)}.`;
+      const viaTable = stateAt(S.idx).seats.get(f.via);
+      return `${f.guest} cannot sit with ${f.via} (${t(viaTable)}), so ${f.guest} takes ${t(f.table)}.`;
+    }
+    if (f.kind === 'clash') return `${f.a} and ${f.b} cannot sit together, but both end up at ${t(f.table)}. No plan works.`;
+    if (f.kind === 'self') return `${f.a} is paired with themselves, and nobody can avoid themselves. No plan works.`;
+    return 'Everyone has a seat, and no pair shares a table.';
+  }
+
+  /* ---------- Rendering ---------- */
+  const guestHtml = (g, cls) => `<span class="guest${cls}" data-g="${esc(g)}">${esc(g)}</span>`;
+
+  function render(animate) {
+    const f = S.P.frames[S.idx];
+    const st = stateAt(S.idx);
+
+    // remember old positions for the hop
+    const before = new Map();
+    if (animate) document.querySelectorAll('.guest').forEach((el) => before.set(el.dataset.g, el.getBoundingClientRect()));
+
+    const nowGuest = f.kind === 'seat' ? f.guest : null;
+    const badSet = new Set(f.kind === 'clash' ? [f.a, f.b] : f.kind === 'self' ? [f.a] : []);
+    const cls = (g) => (badSet.has(g) ? ' bad' : '') + (g === nowGuest ? ' now' : '');
+
+    const waiting = S.P.guests.filter((g) => !st.seats.has(g));
+    $('#wait').innerHTML = waiting.length ? waiting.map((g) => guestHtml(g, cls(g))).join('') : '<span class="empty">Everyone has a seat.</span>';
+    for (const t of [0, 1]) {
+      $('#seat' + t).innerHTML = st.order[t].map((g) => guestHtml(g, ` at${t}` + cls(g))).join('');
+      const n = st.order[t].length;
+      $('#count' + t).textContent = n === 0 ? 'Empty' : n === 1 ? '1 guest' : `${n} guests`;
+    }
+    $('#host').classList.toggle('left', st.face === 0);
+    $('#status').textContent = statusText(f);
+    $('#status').classList.toggle('fail', f.kind === 'clash' || f.kind === 'self');
+    renderTransport();
+
+    drawLinks(f, st);
+    if (animate && !REDUCED && nowGuest) hop(nowGuest, before.get(nowGuest));
+  }
+
+  function chipEl(g) {
+    for (const el of document.querySelectorAll('.guest')) if (el.dataset.g === g) return el;
+    return null;
+  }
+
+  function hop(g, from) {
+    const el = chipEl(g);
+    if (!el || !from) return;
+    const to = el.getBoundingClientRect();
+    const dx = from.left - to.left, dy = from.top - to.top;
+    if (!dx && !dy) return;
+    const links = $('#links');
+    links.style.opacity = '0';
+    const a = el.animate([
+      { transform: `translate(${dx}px, ${dy}px)` },
+      { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 46}px) scale(1.08)`, offset: 0.5 },
+      { transform: 'translate(0, 0)' },
+    ], { duration: 700, easing: 'cubic-bezier(0.3, 0.6, 0.4, 1)' });
+    const done = () => { links.style.opacity = '1'; };
+    a.onfinish = done; a.oncancel = done;
+  }
+
+  /* ---------- Threads between guests ---------- */
+  function centre(g, wrap) {
+    const el = chipEl(g);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2 - wrap.left, y: r.top + r.height / 2 - wrap.top };
+  }
+
+  function curve(a, b) {
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+    const peak = Math.min(80, 30 + len * 0.2);
+    return { a, b, c: { x: mx, y: my - peak * 2 } };
+  }
+  const at = (q, t) => ({
+    x: (1 - t) * (1 - t) * q.a.x + 2 * (1 - t) * t * q.c.x + t * t * q.b.x,
+    y: (1 - t) * (1 - t) * q.a.y + 2 * (1 - t) * t * q.c.y + t * t * q.b.y,
+  });
+  function stub(q, t0, t1) {
+    const pts = [];
+    for (let i = 0; i <= 10; i++) { const p = at(q, t0 + ((t1 - t0) * i) / 10); pts.push(`${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`); }
+    return pts.join(' ');
+  }
+
+  function drawLinks(f, st) {
+    const scene = $('#scene'), links = $('#links');
+    const wrap = scene.getBoundingClientRect();
+    links.setAttribute('viewBox', `0 0 ${wrap.width} ${wrap.height}`);
+    let out = '';
+    const clashKey = f.kind === 'clash' ? [f.a, f.b].sort().join('\u0000') : null;
+
+    for (const [a, b] of S.P.valid) {
+      const pa = centre(a, wrap), pb = centre(b, wrap);
+      if (!pa || !pb) continue;
+      const q = curve(pa, pb);
+      const key = [a, b].sort().join('\u0000');
+      const d = `M${pa.x.toFixed(1)} ${pa.y.toFixed(1)} Q${q.c.x.toFixed(1)} ${q.c.y.toFixed(1)} ${pb.x.toFixed(1)} ${pb.y.toFixed(1)}`;
+      if (key === clashKey) {
+        const m = at(q, 0.5);
+        out += `<path class="snap" d="${stub(q, 0, 0.4)}"/><path class="snap" d="${stub(q, 0.6, 1)}"/>`
+          + `<g class="pop"><circle class="cross" cx="${m.x.toFixed(1)}" cy="${m.y.toFixed(1)}" r="12"/><path class="crossmark" d="M${(m.x - 4.5).toFixed(1)} ${(m.y - 4.5).toFixed(1)}L${(m.x + 4.5).toFixed(1)} ${(m.y + 4.5).toFixed(1)}M${(m.x + 4.5).toFixed(1)} ${(m.y - 4.5).toFixed(1)}L${(m.x - 4.5).toFixed(1)} ${(m.y + 4.5).toFixed(1)}"/></g>`;
+      } else if (f.kind === 'seat' && f.via !== null && ((a === f.via && b === f.guest) || (b === f.via && a === f.guest))) {
+        out += `<path class="active" d="${d}"/>`;
+      } else if (st.seats.has(a) && st.seats.has(b)) {
+        out += `<path class="ok" d="${d}"/>`;
+      } else {
+        out += `<path class="idle" d="${d}"/>`;
+      }
+    }
+    links.innerHTML = out;
+  }
+
+  function renderTransport() {
+    const last = S.P.frames.length - 1, atEnd = S.idx === last;
+    $('#btn-first').disabled = S.idx === 0;
+    $('#btn-prev').disabled = S.idx === 0;
+    $('#btn-next').disabled = atEnd;
+    const scrub = $('#scrub');
+    scrub.max = last;
+    scrub.value = S.idx;
+    scrub.setAttribute('aria-valuetext', `Step ${S.idx + 1} of ${last + 1}`);
+    $('#play-icon').innerHTML = S.playing
+      ? '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>'
+      : atEnd
+        ? '<path d="M12 5V2L7 6.5 12 11V8a5 5 0 1 1-5 5H5a7 7 0 1 0 7-8z"/>'
+        : '<path d="M7 4.5l13 7.5-13 7.5z"/>';
+    $('#play-label').textContent = S.playing ? 'Pause' : atEnd ? 'Replay' : 'Play';
+  }
+
+  function go(i, animate) {
+    S.idx = Math.max(0, Math.min(S.P.frames.length - 1, i));
+    render(animate);
+  }
+
+  /* ---------- Playback ---------- */
+  function stop() { S.playing = false; clearTimeout(S.timer); }
+
+  function schedule() {
+    clearTimeout(S.timer);
+    if (!S.playing) return;
+    const f = S.P.frames[S.idx];
+    if (!S.P.frames[S.idx + 1]) { S.playing = false; renderTransport(); return; }
+    const delay = f.kind === 'intro' ? 900 : 1150;
+    S.timer = setTimeout(() => { go(S.idx + 1, true); schedule(); }, delay);
+  }
+
+  function togglePlay() {
+    if (S.playing) { stop(); renderTransport(); return; }
+    if (S.idx === S.P.frames.length - 1) go(0, false);
+    S.playing = true;
+    renderTransport();
+    schedule();
+  }
+
+  /* ---------- Parsing the inputs ---------- */
+  function parseGuests(text) {
+    const out = [];
+    for (const s of text.split(/[,;]/).map((x) => x.trim()).filter(Boolean)) if (!out.includes(s)) out.push(s);
+    return out;
+  }
+  function parsePairs(text) {
+    const pairs = [];
+    for (const raw of text.split(/[,;]/).map((x) => x.trim()).filter(Boolean)) {
+      let parts;
+      if (raw.includes('/')) parts = raw.split('/');
+      else if (/\s-\s/.test(raw)) parts = raw.split(/\s+-\s+/);
+      else parts = raw.split('-');
+      parts = parts.map((x) => x.trim());
+      if (parts.length !== 2 || !parts[0] || !parts[1]) return { error: `"${raw}" is not a pair. Write it as Ang-Ben.` };
+      pairs.push(parts);
+    }
+    return { pairs };
+  }
+
+  /* ---------- Problem setup ---------- */
+  function setProblem(guests, pairs, play) {
+    stop();
+    S.guests = guests;
+    S.pairs = pairs;
+    S.P = buildPlan(guests, pairs);
+    S.idx = play ? 0 : S.P.frames.length - 1;
+
+    const result = canSeat(guests, pairs);
+    const j = (v) => JSON.stringify(v).replace(/,/g, ', ');
+    $('#call').innerHTML = `<code>canSeat(${esc(j(guests))}, ${esc(j(pairs))})</code> returns <code>${result}</code>`;
+    $('#note').textContent = S.P.ignored.length
+      ? 'Ignored (not on the guest list): ' + S.P.ignored.map(([a, b]) => `${a}-${b}`).join(', ')
+      : '';
+
+    render(false);
+    document.querySelectorAll('.chip').forEach((c) => {
+      const p = PRESETS[+c.dataset.i];
+      c.setAttribute('aria-pressed', String(JSON.stringify([p.guests, p.pairs]) === JSON.stringify([guests, pairs])));
+    });
+    try { history.replaceState(null, '', `#g=${encodeURIComponent(guests.join(','))}&p=${encodeURIComponent(pairs.map((p) => p.join('/')).join(','))}`); } catch (e) { /* sandboxed */ }
+    if (play) { S.playing = true; renderTransport(); schedule(); }
+  }
+
+  function readInputs() {
+    const msg = $('#msg');
+    const guests = parseGuests($('#guests').value);
+    const parsed = parsePairs($('#pairs').value);
+    if (guests.length === 0) { msg.textContent = 'Add at least one guest.'; return; }
+    if (guests.length > MAX_GUESTS) { msg.textContent = `Use ${MAX_GUESTS} guests or fewer.`; return; }
+    if (guests.some((g) => Array.from(g).length > MAX_NAME)) { msg.textContent = `Keep every name to ${MAX_NAME} letters or fewer.`; return; }
+    if (parsed.error) { msg.textContent = parsed.error; return; }
+    if (parsed.pairs.length > MAX_PAIRS) { msg.textContent = `Use ${MAX_PAIRS} pairs or fewer.`; return; }
+    msg.textContent = '';
+    setProblem(guests, parsed.pairs, false);
+  }
+
+  function loadPreset(p, play) {
+    $('#guests').value = p.guests.join(', ');
+    $('#pairs').value = p.pairs.map((x) => x.join('-')).join(', ');
+    $('#msg').textContent = '';
+    setProblem(p.guests, p.pairs, play);
+  }
+
+  /* ---------- Events ---------- */
+  function bind() {
+    $('#presets').insertAdjacentHTML('beforeend', PRESETS.map((p, i) => `<button type="button" class="chip" data-i="${i}" aria-pressed="false">${p.label}</button>`).join(''));
+    $('#presets').addEventListener('click', (e) => {
+      const b = e.target.closest('.chip'); if (b) loadPreset(PRESETS[+b.dataset.i], true);
+    });
+
+    let pending = 0;
+    const onType = () => { clearTimeout(pending); pending = setTimeout(readInputs, 250); };
+    $('#guests').addEventListener('input', onType);
+    $('#pairs').addEventListener('input', onType);
+
+    $('#btn-play').addEventListener('click', togglePlay);
+    $('#btn-next').addEventListener('click', () => { stop(); go(S.idx + 1, true); });
+    $('#btn-prev').addEventListener('click', () => { stop(); go(S.idx - 1, false); });
+    $('#btn-first').addEventListener('click', () => { stop(); go(0, false); });
+    $('#scrub').addEventListener('input', (e) => { stop(); go(+e.target.value, false); });
+
+    let raf = 0;
+    new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => { if (S.P) drawLinks(S.P.frames[S.idx], stateAt(S.idx)); });
+    }).observe($('#scene'));
+  }
+
+  /* ---------- Start ---------- */
+  function fromHash() {
+    try {
+      const params = new URLSearchParams(location.hash.slice(1));
+      const guests = parseGuests(params.get('g') || '');
+      const parsed = parsePairs(params.get('p') || '');
+      if (guests.length && guests.length <= MAX_GUESTS && !parsed.error && parsed.pairs.length <= MAX_PAIRS) return { guests, pairs: parsed.pairs };
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+
+  $('#src').textContent = canSeat.toString();
+  bind();
+  const shared = fromHash();
+  if (shared) {
+    $('#guests').value = shared.guests.join(', ');
+    $('#pairs').value = shared.pairs.map((x) => x.join('-')).join(', ');
+    setProblem(shared.guests, shared.pairs, false);
+  } else {
+    loadPreset(PRESETS[0], false);
+  }
+})();
+</script>
+</body>
+</html>
